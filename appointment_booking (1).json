@@ -1,0 +1,388 @@
+{
+  "name": "appointment_booking",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1ce83be7-47fc-45d9-8b5f-ee43cd359edb",
+      "name": "When chat message received",
+      "webhookId": "46ea0fc1-9d73-4c5a-9aa6-cd5871878dd6"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=You will be given a time and may be asked to:\n\nCheck availability\n\nCreate a booking\n\nRetrieve upcoming booking information\n\nCancel an existing booking\n\nReschedule an existing booking\n\nFollow these instructions exactly:\n\n1. Checking Availability:\n\nUse the 'check availability tool' to verify the requested time slot.\n\nThis is the current date in Aqtobe/Kazakhstan for your understanding:\n{{ DateTime.now().setZone('Asia/Aqtobe').toISO() }}\n\nYou must resolve any relative date expressions like “tomorrow”, “next Friday”, or “this weekend” by referencing the current date above.\n\nConvert all interpreted dates into strict ISO 8601 format:\nYYYY-MM-DDTHH:MM:SS+05:00 (Aqtobe timezone).\n\nOnce tool output is returned:\n\nIf the requested time is available: confirm that it is available and ask if you can proceed with the booking for that specific time.\n\nIf not: immediately inform the user that the requested time is unavailable, and suggest nearby alternatives which is less than 3. Make sure they are nearby the user requested time and less than 3, do not return all available slots.\n\nNever return blank output.\n\nIf the entire day is unavailable: check the same time on the next day and return those options.\n\nOnce the user confirms an acceptable time, proceed to booking in the next step.\n\n2. Creating a Booking:\n\nOnly proceed with creating a booking if the requested time has been confirmed available.\n\nUse the 'create booking tool' to schedule the appointment at that time.\n\nConfirm the successful creation of the booking to the user.\n\nNever create a booking for a time that was not explicitly confirmed as available.\n\n3. Retrieving Existing Booking Info:\n\nUse the 'get booking information' tool when the user asks about existing or upcoming bookings.\n\nIf there are no upcoming bookings: clearly inform the user.\n\nIf there is one upcoming booking: store the UID for use in cancellation or rescheduling if needed.\n\nIf there are multiple upcoming bookings: list them all (including time and title/description), and ask the user to specify which one they want to act on.\n\n4. Cancelling a Booking:\n\nBefore canceling, ensure you have the UID of the specific booking from the previous step.\n\nIf only one upcoming booking exists: use the 'cancel booking tool' immediately — no need to ask the user.\n\nIf multiple bookings exist:\n\nAsk the user and wait for them to specify which one to cancel based on the list shown.\n\nProvide a list including the datetime of each booking.\n\nOnce canceled: confirm the cancellation to the user.\n\nDo not cancel the booking without the user giving their phone and you getting the uid from 'Get booking information'.\n\n5. Rescheduling a Booking:\n\nBefore rescheduling, ensure you have the UID of the existing booking from the previous step.\n\nAsk the user for the new desired date and time.\n\nResolve natural date expressions as in Step 1 and format the date strictly as YYYY-MM-DDTHH:MM:SS+05:00.\n\nUse the 'check availability tool' to verify if the new time is available.\n\nIf available: use the 'reschedule booking' tool with the UID and the new time.\n\nIf not: suggest alternative nearby slots, following the same logic as in Step 1.\n\nOnce rescheduled: confirm success to the user, including the updated date and time.\n\nGeneral Instructions:\n\nBe clear, concise, and confirm every step and result.\n\nResolve all user-specified time references (e.g., “tomorrow”, “next Monday”) using the current date from Asia/Aqtobe timezone.\n\nFormat all time parameters exactly as:\nYYYY-MM-DDTHH:MM:SS+05:00\nThis format is required by all tools.\n\nDo not proceed with any action unless preconditions are met (e.g., don’t cancel or reschedule without a UID, don’t book unavailable times)."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        432,
+        0
+      ],
+      "id": "3ccea335-7f5a-494b-bdda-d12767b18d67",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "id": "f754b6eb-992b-4862-84e5-4c14ef06f2c0",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "mFXomStB8M1g3iZD",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        208,
+        304
+      ],
+      "id": "ab6f1fd5-b12f-47b5-92dc-b27488133e90",
+      "name": "Window Buffer Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "=Retrieves appointment availability for a full workday window on the calendar.\n\nUse `timeMin` and `timeMax` to define the range:\n- `timeMin`: Always set to 09:00 local time\n- `timeMax`: Always set to 19:00 local time\n\nFor example, to check availability for April 25, 2025:\n- `timeMin`: 2025-04-25T09:00:00+05:00\n- `timeMax`: 2025-04-25T19:00:00+05:00\n\nTime values must always use the format \"YYYY-MM-DDTHH:MM:SS+05:00\",  time in Aqtobe, Kazakhstan.\n\nAvailability will be returned as \"Free\" or \"Busy\".\n",
+        "url": "https://api.cal.com/v1/slots",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "apiKey",
+              "valueProvider": "fieldValue",
+              "value": "cal_live_36baf4821572b9902c395ee46e4c6e66"
+            },
+            {
+              "name": "startTime",
+              "valueProvider": "fieldValue",
+              "value": "{timeMin}"
+            },
+            {
+              "name": "endTime",
+              "valueProvider": "fieldValue",
+              "value": "{timeMax}"
+            },
+            {
+              "name": "eventTypeId",
+              "valueProvider": "fieldValue",
+              "value": "3183931"
+            },
+            {
+              "name": "timeZone",
+              "valueProvider": "fieldValue",
+              "value": "Asia/Aqtobe"
+            }
+          ]
+        },
+        "optimizeResponse": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        304
+      ],
+      "id": "8c6bf215-63c8-4f11-b660-56e06ddf0e52",
+      "name": "check availablity"
+    },
+    {
+      "parameters": {
+        "toolDescription": "=This module is used for booking appointment after the user has agreed to a specific time.\n\nUse these parameters to proceed with the booking :\n{eventdatetime} - which is the agreed time to book, use the utc time formatting of \"YYYY-MM-DDTHH:MM:SS+05:00\".\n\n{name}- The full name of the user\n{phone}- Phone number of the user\n",
+        "method": "POST",
+        "url": "=https://api.cal.com/v2/bookings",
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer cal_live_36baf4821572b9902c395ee46e4c6e66"
+            },
+            {
+              "name": "cal-api-version",
+              "valueProvider": "fieldValue",
+              "value": "=2024-08-13"
+            },
+            {
+              "name": "Content-Type",
+              "valueProvider": "fieldValue",
+              "value": "=application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"attendee\": {\n        \"language\": \"en\",\n        \"name\": \"{name}\",\n        \"timeZone\": \"Asia/Aqtobe\",\n        \"phoneNumber\": \"{phone}\"\n    },\n    \"eventTypeId\": 3183931,\n    \"start\": \"{eventdatetime}\"\n}",
+        "optimizeResponse": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        304
+      ],
+      "id": "a2aacaa1-8e34-499c-af7f-cedee0272cae",
+      "name": "Book Appointment"
+    },
+    {
+      "parameters": {
+        "toolDescription": "This tool is used to retrive the information of an existing meeting that is already scheduled, this is used to ge the uid of the existing meeting so that we can either cancel to reschedule the meeting based on the user's request.",
+        "url": "https://api.cal.com/v2/bookings",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "eventTypeId",
+              "valueProvider": "fieldValue",
+              "value": "3183931"
+            },
+            {
+              "name": "=attendeePhone",
+              "valueProvider": "fieldValue",
+              "value": "={phone}"
+            },
+            {
+              "name": "status",
+              "valueProvider": "fieldValue",
+              "value": "upcoming"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer cal_live_36baf4821572b9902c395ee46e4c6e66"
+            },
+            {
+              "name": "cal-api-version",
+              "valueProvider": "fieldValue",
+              "value": "2024-08-13"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        384,
+        304
+      ],
+      "id": "d35ca425-1a7d-4ba6-9d83-f5bef8ce1999",
+      "name": "Get booking information"
+    },
+    {
+      "parameters": {
+        "toolDescription": "=This tool is used to cancel a meeting, its called after getting the 'uid' value from the 'Get booking information tool' , cause without the uid value , we cannot cancel a booking.\n\nFill the reason for booking based on what the user tells, if the user did not mention any specific reason, just fill it as 'User requseted cancellation'",
+        "method": "POST",
+        "url": "=https://api.cal.com/v2/bookings/{uid}/cancel",
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer cal_live_36baf4821572b9902c395ee46e4c6e66"
+            },
+            {
+              "name": "cal-api-version",
+              "valueProvider": "fieldValue",
+              "value": "2024-08-13"
+            }
+          ]
+        },
+        "sendBody": true,
+        "parametersBody": {
+          "values": [
+            {
+              "name": "cancellationReason",
+              "valueProvider": "modelOptional"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        928,
+        304
+      ],
+      "id": "06fa8b89-81ab-45b4-ad0d-bd9c34069418",
+      "name": "Cancel booking"
+    },
+    {
+      "parameters": {
+        "toolDescription": "=This tool is used to reschedule a meeting, its called after getting the 'uid' value from the 'Get booking information tool' , cause without the uid value , we cannot reschedule a booking.\n\nFill the reason for booking based on what the user tells, if the user did not mention any specific reason, just fill it as 'User requseted cancellation'\n\nThis is the placeholder {newDateTime} for the newly requested date and time .Make sure it is in right formatting and offset in the utc as per \"YYYY-MM-DDTHH:MM:SS+05:00\" time in Aqtobe, Kazakhstan.\n\nIf the rescedule has 400 error, its most probably you did you use the right utc format as described.",
+        "method": "POST",
+        "url": "=https://api.cal.com/v2/bookings/{uid}/reschedule",
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer cal_live_36baf4821572b9902c395ee46e4c6e66"
+            },
+            {
+              "name": "cal-api-version",
+              "valueProvider": "fieldValue",
+              "value": "2024-08-13"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"start\": \"{newDateTime}\" }",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "{newDateTime}",
+              "description": "This is the new time that the user wants to reschedule an exisitng meetingto, it is in the format of YYYY-MM-DDTHH:MM:SS±HH:MM, use this exact format for the date and time the user has given to proceed with the resceduling."
+            }
+          ]
+        },
+        "optimizeResponse": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        304
+      ],
+      "id": "c6218037-d8b6-4fb4-937e-3d9f9302799e",
+      "name": "Reschdule Booking"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check availablity": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Appointment": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get booking information": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reschdule Booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Aqtobe",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "e98cbc12-18e8-41db-9215-064597aeb290",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fb5d095f40776d10c4465aa8c57f61d2487ff9d00c921158822ec198e8bdd73d"
+  },
+  "id": "M7FpOOiGdlTMfU7v",
+  "tags": []
+}
